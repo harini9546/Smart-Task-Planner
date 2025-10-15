@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smart Task Planner</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: auto; padding: 20px; }
+    h1 { text-align: center; color: #2c3e50; }
+    form { display: flex; margin-bottom: 20px; }
+    input[type="text"] { flex: 1; padding: 10px; font-size: 1rem; }
+    button { padding: 10px 15px; font-size: 1rem; background: #2980b9; color: white; border: none; cursor: pointer; }
+    button:disabled { background: #95a5a6; cursor: not-allowed; }
+    table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+    th { background-color: #2980b9; color: white; }
+    #error { color: red; text-align: center; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+  <h1>Smart Task Planner</h1>
+
+  <form id="goalForm">
+    <input type="text" id="goalInput" placeholder="Enter your project goal (e.g., Launch product in 2 weeks)" required />
+    <button type="submit" id="submitBtn">Generate Plan</button>
+  </form>
+
+  <div id="error"></div>
+
+  <table id="taskTable" style="display:none;">
+    <thead>
+      <tr>
+        <th>ID</th><th>Task Name</th><th>Duration (days)</th><th>Depends On (IDs)</th><th>Start Day</th><th>End Day</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const form = document.getElementById('goalForm');
+    const goalInput = document.getElementById('goalInput');
+    const submitBtn = document.getElementById('submitBtn');
+    const errorDiv = document.getElementById('error');
+    const taskTable = document.getElementById('taskTable');
+    const taskBody = taskTable.querySelector('tbody');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorDiv.textContent = '';
+      taskBody.innerHTML = '';
+      taskTable.style.display = 'none';
+
+      const goal = goalInput.value.trim();
+      if (!goal) {
+        errorDiv.textContent = 'Please enter a valid project goal.';
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Generating...';
+
+      try {
+        const response = await fetch('http://127.0.0.1:8000/generate_plan', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({goal})
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || 'Server error');
+        }
+
+        const data = await response.json();
+
+        if (data.error) {
+          errorDiv.textContent = 'Error: ' + data.error;
+          return;
+        }
+
+        if (!data.tasks || data.tasks.length === 0) {
+          errorDiv.textContent = 'No tasks found in the plan.';
+          return;
+        }
+
+        // Populate table
+        data.tasks.forEach(task => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${task.id}</td>
+            <td>${task.name}</td>
+            <td>${task.duration_days}</td>
+            <td>${task.depends_on.length ? task.depends_on.join(', ') : '-'}</td>
+            <td>${task.start_day}</td>
+            <td>${task.end_day}</td>`;
+          taskBody.appendChild(tr);
+        });
+
+        taskTable.style.display = 'table';
+
+      } catch (err) {
+        errorDiv.textContent = 'Error: ' + err.message;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Generate Plan';
+      }
+    });
+  </script>
+
+</body>
+</html>
